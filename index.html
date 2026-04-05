@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>面談案件チェッカー</title>
+<script src="https://static.line-scdn.net/liff/edge/versions/2.22.3/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #06C755;
+    --green-dark: #05B04B;
+    --bg: #f0f0f0;
+    --white: #ffffff;
+    --gray: #8C8C8C;
+    --text: #1a1a1a;
+    --bubble-user: #06C755;
+    --bubble-bot: #ffffff;
+    --radius: 18px;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: var(--bg);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  /* Header */
+  #header {
+    background: var(--green);
+    color: white;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  }
+  #header .icon {
+    width: 34px; height: 34px;
+    background: white;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  #header h1 { font-size: 15px; font-weight: 600; }
+  #header p  { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+
+  /* Chat area */
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scroll-behavior: smooth;
+  }
+
+  /* Bubbles */
+  .msg { display: flex; flex-direction: column; max-width: 85%; }
+  .msg.bot  { align-self: flex-start; }
+  .msg.user { align-self: flex-end; }
+  .bubble {
+    padding: 10px 13px;
+    border-radius: var(--radius);
+    line-height: 1.55;
+    font-size: 13.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .bot  .bubble { background: var(--bubble-bot); color: var(--text); border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .user .bubble { background: var(--bubble-user); color: white; border-bottom-right-radius: 4px; }
+  .msg-time { font-size: 10px; color: var(--gray); margin-top: 3px; }
+  .bot  .msg-time { align-self: flex-start; margin-left: 4px; }
+  .user .msg-time { align-self: flex-end; margin-right: 4px; }
+
+  /* Result card */
+  .result-card {
+    background: white;
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    margin-top: 4px;
+  }
+  .result-card .company { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .result-card .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .tag {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .tag.ok { background: #E8F7EE; color: #1A7A42; }
+  .tag.ng { background: #FDECEA; color: #C0392B; }
+  .tag.label { background: #F0F0F0; color: #555; }
+  .result-card .note {
+    font-size: 12px;
+    color: var(--gray);
+    background: #FAFAFA;
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin-top: 4px;
+    line-height: 1.6;
+  }
+  .result-card .apply-btn {
+    display: block;
+    margin-top: 10px;
+    background: var(--green);
+    color: white;
+    text-align: center;
+    border-radius: 8px;
+    padding: 7px 0;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  /* Quick buttons */
+  #quick-wrap {
+    flex-shrink: 0;
+    padding: 8px 10px;
+    background: var(--white);
+    border-top: 1px solid #e5e5e5;
+    overflow-x: auto;
+    display: flex;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+  #quick-wrap::-webkit-scrollbar { display: none; }
+  .qbtn {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1.5px solid var(--green);
+    background: white;
+    color: var(--green);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .qbtn:active, .qbtn.active { background: var(--green); color: white; }
+
+  /* Input bar */
+  #input-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: white;
+    border-top: 1px solid #e5e5e5;
+  }
+  #input {
+    flex: 1;
+    border: 1.5px solid #ddd;
+    border-radius: 22px;
+    padding: 9px 14px;
+    font-size: 14px;
+    outline: none;
+    resize: none;
+    line-height: 1.4;
+    max-height: 80px;
+    font-family: inherit;
+    color: var(--text);
+  }
+  #input:focus { border-color: var(--green); }
+  #send-btn {
+    width: 38px; height: 38px;
+    background: var(--green);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  #send-btn:active { background: var(--green-dark); }
+  #send-btn svg { width: 18px; height: 18px; }
+
+  /* Typing indicator */
+  .typing { display: flex; align-items: center; gap: 4px; padding: 10px 13px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #ccc; animation: bounce 1.2s infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+
+  /* Loading overlay */
+  #loading {
+    position: fixed; inset: 0;
+    background: white;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px;
+  }
+  .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid #e0e0e0;
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p style="color:#888;font-size:13px;">読み込み中...</p>
+</div>
+
+<div id="header" style="display:none">
+  <div class="icon">📋</div>
+  <div>
+    <h1>面談案件チェッカー</h1>
+    <p>グローパーソン合同会社</p>
+  </div>
+</div>
+
+<div id="chat" style="display:none"></div>
+
+<div id="quick-wrap" style="display:none">
+  <button class="qbtn" onclick="quickSearch('院生OK')">院生OK</button>
+  <button class="qbtn" onclick="quickSearch('理系OK')">理系OK</button>
+  <button class="qbtn" onclick="quickSearch('海外国籍OK')">海外国籍OK</button>
+  <button class="qbtn" onclick="quickSearch('短大OK')">短大OK</button>
+  <button class="qbtn" onclick="quickSearch('専門OK')">専門OK</button>
+  <button class="qbtn" onclick="quickSearch('関西対応')">関西対応</button>
+  <button class="qbtn" onclick="quickSearch('全国対応')">全国対応</button>
+  <button class="qbtn" onclick="quickSearch('すべて表示')">すべて表示</button>
+</div>
+
+<div id="input-bar" style="display:none">
+  <textarea id="input" placeholder="例：GMARCHの院生で海外国籍の学生は？" rows="1"
+    oninput="autoResize(this)"
+    onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMsg()}"></textarea>
+  <button id="send-btn" onclick="sendMsg()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="22" y1="2" x2="11" y2="13"></line>
+      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+    </svg>
+  </button>
+</div>
+
+<script>
+// ===== 設定 =====
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz5h3im_IXzHBPDCvEPlUrj6eDYtuAlRHZ4NJGQryftGNQT70ZKhJxKAKVEoaLBo1Vo8A/exec'; // ← デプロイ後に書き換え
+const LIFF_ID = 'YOUR_LIFF_ID';         // ← LINE Developersで取得
+
+// ===== LIFF初期化 =====
+(async () => {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+  } catch(e) {
+    console.log('LIFF init skipped (dev mode)');
+  }
+  document.getElementById('loading').style.display = 'none';
+  ['header','chat','quick-wrap','input-bar'].forEach(id => {
+    document.getElementById(id).style.display = '';
+  });
+  addBotMessage(
+    'こんにちは！面談案件チェッカーです👋\n\n' +
+    '上のボタンで条件を絞り込むか、\n自由に質問してみてください。\n\n例：「GMARCHの院生でも受けられる案件は？」'
+  );
+})();
+
+// ===== メッセージ追加 =====
+function addBotMessage(text) {
+  const chat = document.getElementById('chat');
+  const d = document.createElement('div');
+  d.className = 'msg bot';
+  d.innerHTML = `<div class="bubble">${escHtml(text)}</div><div class="msg-time">${now()}</div>`;
+  chat.appendChild(d);
+  scrollBottom();
+}
+
+function addUserMessage(text) {
+  const chat = document.getElementById('chat');
+  const d = document.createElement('div');
+  d.className = 'msg user';
+  d.innerHTML = `<div class="bubble">${escHtml(text)}</div><div class="msg-time">${now()}</div>`;
+  chat.appendChild(d);
+  scrollBottom();
+}
+
+function addTyping() {
+  const chat = document.getElementById('chat');
+  const d = document.createElement('div');
+  d.className = 'msg bot';
+  d.id = 'typing-indicator';
+  d.innerHTML = `<div class="bubble typing"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+  chat.appendChild(d);
+  scrollBottom();
+  return d;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing-indicator');
+  if (t) t.remove();
+}
+
+// ===== 案件カード =====
+function renderResultCards(cases) {
+  const chat = document.getElementById('chat');
+  if (!cases || cases.length === 0) {
+    addBotMessage('条件に合う案件が見つかりませんでした。条件を変えて再度お試しください。');
+    return;
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = 'msg bot';
+  const intro = document.createElement('div');
+  intro.className = 'bubble';
+  intro.textContent = `${cases.length}件の案件が見つかりました ✅`;
+  wrap.appendChild(intro);
+
+  cases.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'result-card';
+
+    const tags = [];
+    if (c.院生可否 === '可') tags.push({label:'院生OK', ok:true});
+    if (c.理系可否 === '可') tags.push({label:'理系OK', ok:true});
+    if (c.海外国籍 === '可') tags.push({label:'海外国籍OK', ok:true});
+    if (c.短大可否 === '可') tags.push({label:'短大OK', ok:true});
+    if (c.専門可否 === '可') tags.push({label:'専門OK', ok:true});
+    if (c.海外国籍 === '不可') tags.push({label:'海外国籍不可', ok:false});
+
+    card.innerHTML = `
+      <div class="company">${escHtml(c.面談案件名)}</div>
+      <div class="tags">
+        <span class="tag label">📅 ${escHtml(c.対象卒年度 || '')}</span>
+        <span class="tag label">📍 ${escHtml(c.求人対応エリア || '')}</span>
+        ${tags.map(t => `<span class="tag ${t.ok?'ok':'ng'}">${escHtml(t.label)}</span>`).join('')}
+      </div>
+      ${c.学歴 ? `<div class="note">📚 学歴：${escHtml(c.学歴)}</div>` : ''}
+      ${c.その他セグメント ? `<div class="note" style="margin-top:4px">📌 ${escHtml(c.その他セグメント)}</div>` : ''}
+      ${c.申込リンク ? `<a class="apply-btn" href="${escHtml(c.申込リンク)}" target="_blank">申込フォームを開く →</a>` : ''}
+    `;
+    wrap.appendChild(card);
+  });
+
+  const timeEl = document.createElement('div');
+  timeEl.className = 'msg-time';
+  timeEl.textContent = now();
+  wrap.appendChild(timeEl);
+  chat.appendChild(wrap);
+  scrollBottom();
+}
+
+// ===== クイック検索 =====
+async function quickSearch(keyword) {
+  addUserMessage(keyword);
+  const typing = addTyping();
+  try {
+    const res = await fetch(`${GAS_URL}?action=search&keyword=${encodeURIComponent(keyword)}`);
+    const data = await res.json();
+    removeTyping();
+    if (data.type === 'cases') {
+      renderResultCards(data.cases);
+    } else {
+      addBotMessage(data.message || '検索結果がありません。');
+    }
+  } catch(e) {
+    removeTyping();
+    addBotMessage('通信エラーが発生しました。もう一度お試しください。');
+  }
+}
+
+// ===== フリーテキスト送信 =====
+async function sendMsg() {
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  autoResize(input);
+  addUserMessage(text);
+
+  const typing = addTyping();
+  try {
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'ai', question: text })
+    });
+    const data = await res.json();
+    removeTyping();
+    if (data.type === 'cases') {
+      addBotMessage(data.message || 'こちらの案件が該当します：');
+      renderResultCards(data.cases);
+    } else {
+      addBotMessage(data.message || '回答を取得できませんでした。');
+    }
+  } catch(e) {
+    removeTyping();
+    addBotMessage('通信エラーが発生しました。もう一度お試しください。');
+  }
+}
+
+// ===== Util =====
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function scrollBottom() {
+  const c = document.getElementById('chat');
+  c.scrollTop = c.scrollHeight;
+}
+function now() {
+  return new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
+}
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 80) + 'px';
+}
+</script>
+</body>
+</html>
